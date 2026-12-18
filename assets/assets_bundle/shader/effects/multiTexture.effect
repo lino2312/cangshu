@@ -1,0 +1,111 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: vs:vert
+      frag: fs:frag
+      depthStencilState:
+        depthTest: false
+        depthWrite: false
+      rasterizerState:
+        cullMode: none
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+          blendSrcAlpha: src_alpha
+          blendDstAlpha: one_minus_src_alpha
+      properties:
+        texture0: { value: white }
+        texture1: { value: white }
+        texture2: { value: white }
+        texture3: { value: white }
+        texture4: { value: white }
+        texture5: { value: white }
+        texture6: { value: white }
+        texture7: { value: white }
+        alphaThreshold: { value: 0.5 }
+}%
+
+CCProgram vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #if USE_LOCAL
+    #include <builtin/uniforms/cc-local>
+  #endif
+  in vec3 a_position;
+  in vec2 a_texCoord;
+  in vec4 a_color;
+  in float a_texture_idx;
+  out vec2 v_uv0;
+  out vec4 v_color;
+  out float v_texture_idx;
+  vec4 vert () {
+    vec4 pos = vec4(a_position, 1.0);
+    #if USE_LOCAL
+      pos = cc_matWorld * pos;
+    #endif
+    #if USE_PIXEL_ALIGNMENT
+      pos = cc_matView * pos;
+      pos.xyz = floor(pos.xyz);
+      pos = cc_matProj * pos;
+    #else
+      pos = cc_matViewProj * pos;
+    #endif
+    v_uv0 = a_texCoord;
+    #if SAMPLE_FROM_RT
+      v_uv0 = cc_cameraPos.w > 1.0 ? vec2(v_uv0.x, 1.0 - v_uv0.y) : v_uv0;
+    #endif
+    v_color = a_color;
+    v_texture_idx = a_texture_idx;
+    return pos;
+  }
+}%
+
+CCProgram fs %{
+  precision highp float;
+  #include <builtin/internal/embedded-alpha>
+  #include <builtin/internal/alpha-test>
+  in vec2 v_uv0;
+  in vec4 v_color;
+  in float v_texture_idx;
+  uniform sampler2D texture0;
+  uniform sampler2D texture1;
+  uniform sampler2D texture2;
+  uniform sampler2D texture3;
+  uniform sampler2D texture4;
+  uniform sampler2D texture5;
+  uniform sampler2D texture6;
+  uniform sampler2D texture7;
+  vec4 frag () {
+    vec4 color;
+    if (v_texture_idx <= 0.0) {
+      color = CCSampleWithAlphaSeparated(texture0, v_uv0);
+    } else if (v_texture_idx <= 1.0) {
+      color = CCSampleWithAlphaSeparated(texture1, v_uv0);
+    } else if (v_texture_idx <= 2.0) {
+      color = CCSampleWithAlphaSeparated(texture2, v_uv0);
+    } else if (v_texture_idx <= 3.0) {
+      color = CCSampleWithAlphaSeparated(texture3, v_uv0);
+    } else if (v_texture_idx <= 4.0) {
+      color = CCSampleWithAlphaSeparated(texture4, v_uv0);
+    } else if (v_texture_idx <= 5.0) {
+      color = CCSampleWithAlphaSeparated(texture5, v_uv0);
+    } else if (v_texture_idx <= 6.0) {
+      color = CCSampleWithAlphaSeparated(texture6, v_uv0);
+    } else {
+      color = CCSampleWithAlphaSeparated(texture7, v_uv0);
+    }
+    color *= v_color;
+    #if IS_GRAY || MULTI_GRAY
+      float gray = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+      color = vec4(gray, gray, gray, color.a);
+    #elif MULTI_BLACK
+      color = vec4(0.0, 0.0, 0.0, color.a);
+    #elif MULTI_WHITE
+      color = vec4(1.0, 1.0, 1.0, color.a);
+    #endif
+    ALPHA_TEST(color);
+    return color;
+  }
+}%

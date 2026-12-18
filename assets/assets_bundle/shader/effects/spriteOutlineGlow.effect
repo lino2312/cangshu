@@ -1,0 +1,157 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: sprite-outline-glow-vs:vert
+      frag: sprite-outline-glow-fs:frag
+      depthStencilState:
+        depthTest: false
+        depthWrite: false
+      rasterizerState:
+        cullMode: none
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+          blendSrcAlpha: src_alpha
+          blendDstAlpha: one_minus_src_alpha
+      properties:
+        outlineColor: { value: [1, 0.843, 0.251, 1] }
+        glowColor: { value: [1, 0.843, 0.251, 0.706] }
+        outlineParams: { value: [0.02, 0.02, 0.05, 0] }
+        glowParams: { value: [0, 0, 1, 0] }
+        uvBasis0: { value: [0, 0, 1, 0] }
+        uvBasis1: { value: [0, 1, 1, 1] }
+}%
+
+CCProgram sprite-outline-glow-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #if USE_LOCAL
+    #include <builtin/uniforms/cc-local>
+  #endif
+  uniform SpriteOutlineGlowParams {
+    vec4 outlineColor;
+    vec4 glowColor;
+    vec4 outlineParams;
+    vec4 glowParams;
+    vec4 uvBasis0;
+    vec4 uvBasis1;
+  };
+  in vec3 a_position;
+  in vec2 a_texCoord;
+  in vec4 a_color;
+  out vec2 v_quadUV;
+  out vec4 v_color;
+  out float v_flipY;
+  vec2 uvToQuad(vec2 uv) {
+    vec2 axisX = uvBasis0.zw;
+    vec2 axisY = uvBasis1.xy;
+    vec2 delta = uv - uvBasis0.xy;
+    float determinant = axisX.x * axisY.y - axisX.y * axisY.x;
+    if (abs(determinant) < 0.000001) {
+      return vec2(0.5);
+    }
+    return vec2(
+      (delta.x * axisY.y - delta.y * axisY.x) / determinant,
+      (axisX.x * delta.y - axisX.y * delta.x) / determinant
+    );
+  }
+  vec4 vert () {
+    vec4 pos = vec4(a_position, 1.0);
+    #if USE_LOCAL
+      pos = cc_matWorld * pos;
+    #endif
+    #if USE_PIXEL_ALIGNMENT
+      pos = cc_matView * pos;
+      pos.xyz = floor(pos.xyz);
+      pos = cc_matProj * pos;
+    #else
+      pos = cc_matViewProj * pos;
+    #endif
+    v_quadUV = uvToQuad(a_texCoord);
+    v_color = a_color;
+    v_flipY = 0.0;
+    #if SAMPLE_FROM_RT
+      v_flipY = cc_cameraPos.w > 1.0 ? 1.0 : 0.0;
+    #endif
+    return pos;
+  }
+}%
+
+CCProgram sprite-outline-glow-fs %{
+  precision highp float;
+  #include <builtin/internal/embedded-alpha>
+  in vec2 v_quadUV;
+  in vec4 v_color;
+  in float v_flipY;
+  #pragma builtin(local)
+  layout(set = 2, binding = 12) uniform sampler2D cc_spriteTexture;
+  uniform SpriteOutlineGlowParams {
+    vec4 outlineColor;
+    vec4 glowColor;
+    vec4 outlineParams;
+    vec4 glowParams;
+    vec4 uvBasis0;
+    vec4 uvBasis1;
+  };
+  vec2 sourceToUV(vec2 sourceUV) {
+    vec2 uv = uvBasis0.xy + uvBasis0.zw * sourceUV.x + uvBasis1.xy * sourceUV.y;
+    uv.y = mix(uv.y, 1.0 - uv.y, v_flipY);
+    return uv;
+  }
+  float sampleAlpha(vec2 sourceUV) {
+    float inside = step(0.0, sourceUV.x)
+      * step(0.0, sourceUV.y)
+      * step(sourceUV.x, 1.0)
+      * step(sourceUV.y, 1.0);
+    return CCSampleWithAlphaSeparated(cc_spriteTexture, sourceToUV(sourceUV)).a * inside;
+  }
+  float sampleRing(vec2 sourceUV, vec2 radius) {
+    const float diagonal = 0.70710678;
+    float alpha = 0.0;
+    alpha = max(alpha, sampleAlpha(sourceUV + vec2(radius.x, 0.0)));
+    alpha = max(alpha, sampleAlpha(sourceUV + vec2(-radius.x, 0.0)));
+    alpha = max(alpha, sampleAlpha(sourceUV + vec2(0.0, radius.y)));
+    alpha = max(alpha, sampleAlpha(sourceUV + vec2(0.0, -radius.y)));
+    alpha = max(alpha, sampleAlpha(sourceUV + vec2(radius.x, radius.y) * diagonal));
+    alpha = max(alpha, sampleAlpha(sourceUV + vec2(-radius.x, radius.y) * diagonal));
+    alpha = max(alpha, sampleAlpha(sourceUV + vec2(radius.x, -radius.y) * diagonal));
+    alpha = max(alpha, sampleAlpha(sourceUV - radius * diagonal));
+    return alpha;
+  }
+  vec4 frag () {
+    vec2 sourceUV = (v_quadUV - vec2(0.5)) * uvBasis1.zw + vec2(0.5);
+    float sourceAlpha = sampleAlpha(sourceUV);
+    float threshold = max(outlineParams.z, 0.001);
+    float outside = 1.0 - smoothstep(0.0, threshold, sourceAlpha);
+    float outlineCoverage = 0.0;
+    if (outlineParams.x > 0.0 || outlineParams.y > 0.0) {
+      float outlineAlpha = max(
+        sampleRing(sourceUV, outlineParams.xy * 0.5),
+        sampleRing(sourceUV, outlineParams.xy)
+      );
+      outlineCoverage = smoothstep(threshold, min(1.0, threshold + 0.2), outlineAlpha);
+    }
+    float glowCoverage = 0.0;
+    if (glowParams.x > 0.0 || glowParams.y > 0.0) {
+      glowCoverage = max(glowCoverage, sampleRing(sourceUV, glowParams.xy * 0.2) * 0.9);
+      glowCoverage = max(glowCoverage, sampleRing(sourceUV, glowParams.xy * 0.45) * 0.65);
+      glowCoverage = max(glowCoverage, sampleRing(sourceUV, glowParams.xy * 0.7) * 0.4);
+      glowCoverage = max(glowCoverage, sampleRing(sourceUV, glowParams.xy) * 0.12);
+      glowCoverage = clamp(glowCoverage * glowParams.z, 0.0, 1.0);
+    }
+    float outlineAlpha = outlineCoverage * outlineColor.a * outside;
+    float glowAlpha = glowCoverage * glowColor.a * outside;
+    float glowBehindOutline = glowAlpha * (1.0 - outlineAlpha);
+    float effectAlpha = outlineAlpha + glowBehindOutline;
+    if (effectAlpha <= 0.001) {
+      discard;
+    }
+    vec3 effectColor = (
+      outlineColor.rgb * outlineAlpha
+      + glowColor.rgb * glowBehindOutline
+    ) / max(effectAlpha, 0.0001);
+    return vec4(effectColor, effectAlpha * v_color.a);
+  }
+}%

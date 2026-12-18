@@ -1,0 +1,132 @@
+[
+  {
+    "__type__": "cc.Prefab",
+    "_name": "FeedbackPopup",
+    "data": {
+      "__id__": 1
+    },
+    "persistent": false
+  },
+  {
+    "__type__": "cc.Node",
+    "_name": "FeedbackPopup",
+    "_components": [
+      {
+        "__id__": 2
+      },
+      {
+        "__id__": 3
+      },
+      {
+        "__id__": 4
+      },
+      {
+        "__id__": 5
+      }
+    ],
+    "_prefab": {
+      "__id__": 6
+    }
+  },
+  {
+    "__type__": "cc.UITransform",
+    "node": {
+      "__id__": 1
+    },
+    "__prefab": {
+      "__id__": 7
+    },
+    "_contentSize": {
+      "__type__": "cc.Size",
+      "width": 720,
+      "height": 1560
+    }
+  },
+  {
+    "__type__": "cc.Widget",
+    "_alignFlags": 45,
+    "_originalWidth": 100,
+    "_originalHeight": 100,
+    "node": {
+      "__id__": 1
+    },
+    "__prefab": {
+      "__id__": 8
+    }
+  },
+  {
+    "__type__": "cc.BlockInputEvents",
+    "node": {
+      "__id__": 1
+    },
+    "__prefab": {
+      "__id__": 9
+    }
+  },
+  {
+    "__type__": "aead7Oy+bpGk7qQAeZ6/qKs",
+    "node": {
+      "__id__": 1
+    },
+    "__prefab": {
+      "__id__": 10
+    },
+    "panelFrame": {
+      "__uuid__": "2e13abbe-f7ce-46da-a670-2bee0f635364@f9941",
+      "__expectedType__": "cc.SpriteFrame"
+    },
+    "closeFrame": {
+      "__uuid__": "2680bc36-0f91-4001-a298-4a5396a1d6fc@f9941",
+      "__expectedType__": "cc.SpriteFrame"
+    },
+    "dividerFrame": {
+      "__uuid__": "9f756028-cb9f-482a-81dc-0fd2e01801ce@f9941",
+      "__expectedType__": "cc.SpriteFrame"
+    },
+    "checkedFrame": {
+      "__uuid__": "f4fc7952-8269-4c90-bc53-b45e990fa8cf@f9941",
+      "__expectedType__": "cc.SpriteFrame"
+    },
+    "uncheckedFrame": {
+      "__uuid__": "42249401-9071-4fd0-b254-346ae7de5e0a@f9941",
+      "__expectedType__": "cc.SpriteFrame"
+    },
+    "inputFrame": {
+      "__uuid__": "ed0a9a07-5ee2-418b-a53f-b8ce3a3e775d@f9941",
+      "__expectedType__": "cc.SpriteFrame"
+    },
+    "submitFrame": {
+      "__uuid__": "35b9b91e-08b6-4bb9-90dc-617688b38838@f9941",
+      "__expectedType__": "cc.SpriteFrame"
+    }
+  },
+  {
+    "__type__": "cc.PrefabInfo",
+    "fileId": "7b5646165be249e6b23d20",
+    "instance": null,
+    "targetOverrides": null,
+    "nestedPrefabInstanceRoots": null,
+    "root": {
+      "__id__": 1
+    },
+    "asset": {
+      "__id__": 0
+    }
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "77bd149fc26a4841a34561"
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "6ce30617ed0f41fcba123f"
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "aa298bfb35af4552adcbea"
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "067e046dae644f84973a16"
+  }
+]

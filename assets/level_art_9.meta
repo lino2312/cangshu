@@ -1,0 +1,14 @@
+{
+  "ver": "1.2.0",
+  "importer": "directory",
+  "imported": true,
+  "uuid": "36558452-1d7e-46f0-bee5-473b67116f93",
+  "files": [],
+  "subMetas": {},
+  "userData": {
+    "isBundle": true,
+    "bundleName": "level_art_9",
+    "priority": 8,
+    "isRemote": false
+  }
+}

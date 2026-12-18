@@ -1,0 +1,135 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: guide-multi-hole-vs:vert
+      frag: guide-multi-hole-fs:frag
+      depthStencilState:
+        depthTest: false
+        depthWrite: false
+      rasterizerState:
+        cullMode: none
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+          blendSrcAlpha: src_alpha
+          blendDstAlpha: one_minus_src_alpha
+      properties:
+        guideShapeData: { value: white }
+}%
+
+CCProgram guide-multi-hole-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #if USE_LOCAL
+    #include <builtin/uniforms/cc-local>
+  #endif
+  in vec3 a_position;
+  in vec2 a_texCoord;
+  in vec4 a_color;
+  out vec2 v_world;
+  out vec2 v_uv0;
+  out vec4 v_color;
+  vec4 vert () {
+    vec4 pos = vec4(a_position, 1.0);
+    #if USE_LOCAL
+      pos = cc_matWorld * pos;
+    #endif
+    v_world = pos.xy;
+    #if USE_PIXEL_ALIGNMENT
+      pos = cc_matView * pos;
+      pos.xyz = floor(pos.xyz);
+      pos = cc_matProj * pos;
+    #else
+      pos = cc_matViewProj * pos;
+    #endif
+    v_uv0 = a_texCoord;
+    #if SAMPLE_FROM_RT
+      v_uv0 = cc_cameraPos.w > 1.0 ? vec2(v_uv0.x, 1.0 - v_uv0.y) : v_uv0;
+    #endif
+    v_color = a_color;
+    return pos;
+  }
+}%
+
+CCProgram guide-multi-hole-fs %{
+  precision highp float;
+  #include <builtin/internal/embedded-alpha>
+  in vec2 v_world;
+  in vec2 v_uv0;
+  in vec4 v_color;
+  #pragma builtin(local)
+  layout(set = 2, binding = 12) uniform sampler2D cc_spriteTexture;
+  uniform sampler2D guideShapeData;
+  uniform GuideParams {
+    vec4 guideShape0;
+    vec4 guideShape1;
+    vec4 guideShape2;
+    vec4 guideShape3;
+    vec4 guideShape4;
+    vec4 guideShape5;
+    vec4 guideShape6;
+    vec4 guideShape7;
+    vec4 guideConfig;
+    vec4 guideBounds;
+  };
+  vec2 readShapePoint(float index) {
+    vec4 encoded = texture(guideShapeData, vec2((index + 0.5) * guideConfig.z, 0.5));
+    vec2 highBytes = floor(encoded.rb * 255.0 + 0.5);
+    vec2 lowBytes = floor(encoded.ga * 255.0 + 0.5);
+    vec2 normalizedPoint = (highBytes * 256.0 + lowBytes) / 65535.0;
+    return guideBounds.xy + normalizedPoint * guideBounds.zw;
+  }
+  float distanceToSegment(vec2 point, vec2 start, vec2 end) {
+    vec2 edge = end - start;
+    float edgeLengthSquared = max(dot(edge, edge), 0.000001);
+    float projection = clamp(dot(point - start, edge) / edgeLengthSquared, 0.0, 1.0);
+    return distance(point, start + edge * projection);
+  }
+  float getOutsideShape(vec4 shape, float enabled) {
+    if (enabled < 0.5) {
+      return 1.0;
+    }
+    float feather = max(shape.w, 0.0001);
+    if (shape.y < 0.5) {
+      vec2 center = readShapePoint(shape.x);
+      return smoothstep(shape.z, shape.z + feather, distance(v_world, center));
+    }
+    float pointCount = shape.y;
+    vec2 previous = readShapePoint(shape.x + pointCount - 1.0);
+    float minEdgeDistance = 1000000.0;
+    bool inside = false;
+    for (int i = 0; i < 32; i++) {
+      if (float(i) < pointCount) {
+        vec2 current = readShapePoint(shape.x + float(i));
+        minEdgeDistance = min(minEdgeDistance, distanceToSegment(v_world, previous, current));
+        bool crossesY = (current.y > v_world.y) != (previous.y > v_world.y);
+        float deltaY = previous.y - current.y;
+        float safeDeltaY = abs(deltaY) > 0.000001 ? deltaY : 0.000001;
+        float crossingX = (previous.x - current.x) * (v_world.y - current.y)
+          / safeDeltaY + current.x;
+        if (crossesY && v_world.x < crossingX) {
+          inside = !inside;
+        }
+        previous = current;
+      }
+    }
+    float signedDistance = inside ? -minEdgeDistance : minEdgeDistance;
+    return smoothstep(shape.z, shape.z + feather, signedDistance);
+  }
+  vec4 frag () {
+    vec4 color = CCSampleWithAlphaSeparated(cc_spriteTexture, v_uv0) * v_color;
+    float alpha = color.a * guideConfig.y;
+    alpha *= getOutsideShape(guideShape0, step(0.5, guideConfig.x));
+    alpha *= getOutsideShape(guideShape1, step(1.5, guideConfig.x));
+    alpha *= getOutsideShape(guideShape2, step(2.5, guideConfig.x));
+    alpha *= getOutsideShape(guideShape3, step(3.5, guideConfig.x));
+    alpha *= getOutsideShape(guideShape4, step(4.5, guideConfig.x));
+    alpha *= getOutsideShape(guideShape5, step(5.5, guideConfig.x));
+    alpha *= getOutsideShape(guideShape6, step(6.5, guideConfig.x));
+    alpha *= getOutsideShape(guideShape7, step(7.5, guideConfig.x));
+    color.a = alpha;
+    return color;
+  }
+}%

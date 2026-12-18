@@ -1,0 +1,81 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: album-paper-vs:vert
+      frag: album-paper-fs:frag
+      depthStencilState:
+        depthTest: false
+        depthWrite: false
+      rasterizerState:
+        cullMode: none
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+          blendSrcAlpha: one
+          blendDstAlpha: one_minus_src_alpha
+      properties:
+        paperParams: { value: [0, 610, 988, 0.7] }
+}%
+
+CCProgram album-paper-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #include <builtin/uniforms/cc-local>
+  uniform PaperParams {
+    vec4 paperParams;
+  };
+  in vec3 a_position;
+  in vec2 a_texCoord;
+  in vec4 a_color;
+  out vec2 v_uv;
+  out vec4 v_color;
+  out float v_normal;
+  out vec2 v_paper;
+  vec4 vert () {
+    float p = paperParams.x;
+    float width = paperParams.y;
+    float height = paperParams.z;
+    float u = 1.0 - a_position.x;
+    float v = 1.0 - a_position.y;
+    float lift = sin(3.14159265 * p);
+    float turn = 3.14159265 * p;
+    float bend = paperParams.w * lift * (0.22 + 0.78 * v);
+    float safeBend = max(bend, 0.0001);
+    float angle = turn + bend * u;
+    float x = -width * (sin(turn + safeBend * u) - sin(turn)) / safeBend;
+    float z = width * (cos(turn) - cos(turn + safeBend * u)) / safeBend;
+    if (bend < 0.0001) { x = -width * u * cos(turn); z = width * u * sin(turn); }
+    float perspective = 2300.0 / (2300.0 - z);
+    float y = height * (0.5 - v) + 24.0 * lift * pow(u, 1.6) * pow(v, 3.0);
+    vec4 local = vec4(x * perspective, y * (1.0 + (perspective - 1.0) * 0.16), 0.0, 1.0);
+    v_uv = a_texCoord;
+    v_uv = cc_cameraPos.w > 1.0 ? vec2(v_uv.x, 1.0 - v_uv.y) : v_uv;
+    v_color = a_color;
+    v_normal = cos(angle);
+    v_paper = a_position.xy;
+    return cc_matViewProj * cc_matWorld * local;
+  }
+}%
+
+CCProgram album-paper-fs %{
+  precision highp float;
+  in vec2 v_uv;
+  in vec4 v_color;
+  in float v_normal;
+  in vec2 v_paper;
+  #pragma builtin(local)
+  layout(set = 2, binding = 12) uniform sampler2D cc_spriteTexture;
+  vec4 frag () {
+    vec4 ink = texture(cc_spriteTexture, v_uv);
+    vec3 back = mix(vec3(0.961, 0.933, 0.859), ink.rgb, 0.055);
+    vec3 face = v_normal >= 0.0 ? ink.rgb : back;
+    float light = 0.79 + 0.21 * abs(v_normal);
+    float sheen = pow(1.0 - abs(v_normal), 5.0) * 0.055;
+    vec2 q = abs((v_paper - 0.5) * vec2(610.0, 988.0)) - vec2(295.0, 484.0);
+    float edge = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 10.0;
+    float alpha = ink.a * (1.0 - smoothstep(-0.7, 0.7, edge));
+    return vec4(face * light + sheen, alpha) * v_color;
+  }
+}%

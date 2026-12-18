@@ -1,0 +1,12 @@
+{
+  "ver": "1.0.1",
+  "importer": "ttf-font",
+  "imported": true,
+  "uuid": "a0d1520d-0209-47f6-9415-b9f8a5a6b82d",
+  "files": [
+    ".json",
+    "GameFont.ttf"
+  ],
+  "subMetas": {},
+  "userData": {}
+}

@@ -1,0 +1,78 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: transition-vs:vert
+      frag: transition-fs:frag
+      depthStencilState:
+        depthTest: false
+        depthWrite: false
+      rasterizerState:
+        cullMode: none
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+          blendSrcAlpha: src_alpha
+          blendDstAlpha: one_minus_src_alpha
+      properties:
+        transitionParams: { value: [0, 1, 0, 0] }
+        alphaThreshold: { value: 0.5 }
+}%
+
+CCProgram transition-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #if USE_LOCAL
+    #include <builtin/uniforms/cc-local>
+  #endif
+  in vec3 a_position;
+  in vec2 a_texCoord;
+  in vec4 a_color;
+  out vec2 v_world;
+  out vec2 v_uv0;
+  out vec4 v_color;
+  vec4 vert () {
+    vec4 pos = vec4(a_position, 1.0);
+    #if USE_LOCAL
+      pos = cc_matWorld * pos;
+    #endif
+    v_world = pos.xy;
+    #if USE_PIXEL_ALIGNMENT
+      pos = cc_matView * pos;
+      pos.xyz = floor(pos.xyz);
+      pos = cc_matProj * pos;
+    #else
+      pos = cc_matViewProj * pos;
+    #endif
+    v_uv0 = a_texCoord;
+    #if SAMPLE_FROM_RT
+      v_uv0 = cc_cameraPos.w > 1.0 ? vec2(v_uv0.x, 1.0 - v_uv0.y) : v_uv0;
+    #endif
+    v_color = a_color;
+    return pos;
+  }
+}%
+
+CCProgram transition-fs %{
+  precision highp float;
+  #include <builtin/internal/embedded-alpha>
+  #include <builtin/internal/alpha-test>
+  in vec2 v_world;
+  in vec2 v_uv0;
+  in vec4 v_color;
+  #pragma builtin(local)
+  layout(set = 2, binding = 12) uniform sampler2D cc_spriteTexture;
+  uniform TransitionParams {
+    vec4 transitionParams;
+  };
+  vec4 frag () {
+    vec4 color = CCSampleWithAlphaSeparated(cc_spriteTexture, v_uv0) * v_color;
+    float distanceToCenter = distance(v_world, transitionParams.zw);
+    float feather = max(transitionParams.y, 0.0001);
+    float outsideAlpha = smoothstep(transitionParams.x - feather, transitionParams.x, distanceToCenter);
+    color.a *= outsideAlpha;
+    ALPHA_TEST(color);
+    return color;
+  }
+}%
